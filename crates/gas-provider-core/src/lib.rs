@@ -208,20 +208,31 @@ mod tests {
         *coins.data()[0].id()
     }
 
+    async fn get_balance(provider: &ProviderCore, coins: Vec<Address>) -> u64 {
+        let mut balance = 0;
+
+        for coin in coins {
+            let coin = provider.get_coin(coin).await.unwrap();
+
+            balance += coin.balance();
+        }
+
+        balance
+    }
+
     #[tokio::test]
     async fn simple() {
         let (address, _) = prepare_account(3).await;
 
         let provider = ProviderCore::new(Arc::new(Client::new_localhost()));
 
-        assert_eq!(
-            provider
-                .get_gas_payment_for(address, FAUCET_AIRDROP, None)
-                .await
-                .unwrap()
-                .len(),
-            1
-        );
+        let payment = provider
+            .get_gas_payment_for(address, FAUCET_AIRDROP, None)
+            .await
+            .unwrap();
+
+        let balance = get_balance(&provider, payment).await;
+        assert!(balance >= FAUCET_AIRDROP);
 
         let err = provider
             .get_gas_payment_for(address, 10 * FAUCET_AIRDROP, None)
@@ -244,8 +255,11 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(payment_coins.len(), 1);
-        assert!(!payment_coins.contains(&first_coin_id));
+        let cointains_excluded_coin = payment_coins.contains(&first_coin_id);
+        let balance = get_balance(&provider, payment_coins).await;
+
+        assert!(balance >= FAUCET_AIRDROP);
+        assert!(!cointains_excluded_coin);
     }
 
     #[tokio::test]
@@ -307,7 +321,9 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(payment_coins.len(), 1);
+        let balance = get_balance(&provider, payment_coins).await;
+
+        assert!(balance >= FAUCET_AIRDROP);
     }
 
     const BALANCE_OFFSET: usize = 44;
