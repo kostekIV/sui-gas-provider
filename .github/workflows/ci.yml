@@ -13,23 +13,6 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: rust version
-        run: |
-          rustc --version
-          cargo --version
-
-      - uses: taiki-e/install-action@cargo-nextest
-
-      - name: Run tests
-        run: make test
-
   run_tests_with_network:
     runs-on: ubuntu-latest
     env:
@@ -53,12 +36,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: rust version
-        run: |
-          rustc --version
-          cargo --version
-
-      - uses: taiki-e/install-action@cargo-nextest
+      - name: Install tools
+        run: make setup-env
 
       - name: Get the Sui testnet binary and start a local network
         shell: bash
