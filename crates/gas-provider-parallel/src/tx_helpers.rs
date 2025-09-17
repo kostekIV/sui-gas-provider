@@ -158,7 +158,7 @@ mod tests {
     async fn prepare_account(request_count: usize) -> (Address, Secp256k1PrivateKey) {
         let pk = Secp256k1PrivateKey::generate(rand::thread_rng());
         let address = pk.public_key().derive_address();
-        let faucet = FaucetClient::devnet();
+        let faucet = FaucetClient::local();
 
         for _ in 0..request_count {
             if let RequestStatus::Failure(err) = faucet.request(address).await.unwrap().status {
@@ -174,7 +174,7 @@ mod tests {
     async fn test_xxx() {
         let (owner, pk) = prepare_account(3).await;
 
-        let client = Arc::new(Client::new_devnet());
+        let client = Arc::new(Client::new_localhost());
 
         let p = create_coins_with_balance(
             &client.clone(),

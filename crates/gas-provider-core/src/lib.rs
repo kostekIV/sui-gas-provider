@@ -189,7 +189,7 @@ mod tests {
     async fn prepare_account(request_count: usize) -> (Address, Secp256k1PrivateKey) {
         let pk = Secp256k1PrivateKey::generate(rand::thread_rng());
         let address = pk.public_key().derive_address();
-        let faucet = FaucetClient::devnet();
+        let faucet = FaucetClient::local();
 
         for _ in 0..request_count {
             if let RequestStatus::Failure(err) = faucet.request(address).await.unwrap().status {
@@ -212,7 +212,7 @@ mod tests {
     async fn simple() {
         let (address, _) = prepare_account(3).await;
 
-        let provider = ProviderCore::new(Arc::new(Client::new_devnet()));
+        let provider = ProviderCore::new(Arc::new(Client::new_localhost()));
 
         assert_eq!(
             provider
@@ -235,7 +235,7 @@ mod tests {
     async fn exclude_single_coin() {
         let (address, _) = prepare_account(3).await;
 
-        let provider = ProviderCore::new(Arc::new(Client::new_devnet()));
+        let provider = ProviderCore::new(Arc::new(Client::new_localhost()));
 
         let first_coin_id = get_first_coin_id(&provider, address).await;
 
@@ -252,8 +252,8 @@ mod tests {
     async fn exclude_all_coins_insufficient_balance() {
         let (address, _) = prepare_account(3).await;
 
-        let provider = ProviderCore::new(Arc::new(Client::new_devnet()));
-        let balance = Client::new_devnet()
+        let provider = ProviderCore::new(Arc::new(Client::new_localhost()));
+        let balance = Client::new_localhost()
             .balance(address, None)
             .await
             .unwrap()
@@ -279,7 +279,7 @@ mod tests {
     async fn exclude_none_equivalent_to_no_exclusion() {
         let (address, _) = prepare_account(3).await;
 
-        let provider = ProviderCore::new(Arc::new(Client::new_devnet()));
+        let provider = ProviderCore::new(Arc::new(Client::new_localhost()));
 
         let payment_coins_none = provider
             .get_gas_payment_for(address, FAUCET_AIRDROP, None)
@@ -298,7 +298,7 @@ mod tests {
     async fn exclude_nonexistent_coin() {
         let (address, _) = prepare_account(3).await;
 
-        let provider = ProviderCore::new(Arc::new(Client::new_devnet()));
+        let provider = ProviderCore::new(Arc::new(Client::new_localhost()));
 
         let fake_coin_id = Address::ZERO;
 
