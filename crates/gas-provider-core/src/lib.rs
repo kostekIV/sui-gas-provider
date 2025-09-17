@@ -176,7 +176,7 @@ mod tests {
 
     use crate::ProviderCore;
 
-    const FAUCET_AIRDROP: u64 = 10000000000;
+    const FAUCET_AIRDROP: u64 = 1000000000000;
     const SUI_COIN_TEMPLATE: &[u8] = &[
         0, 1, 1, 32, 79, 43, 0, 0, 0, 0, 0, 40, 35, 95, 175, 213, 151, 87, 206, 190, 35, 131, 79,
         35, 254, 22, 15, 181, 40, 108, 28, 77, 68, 229, 107, 254, 191, 160, 196, 186, 42, 2, 122,
@@ -221,14 +221,6 @@ mod tests {
                 .unwrap()
                 .len(),
             1
-        );
-
-        eprintln!(
-            "{:?}",
-            Client::new_localhost()
-                .balance(address, None)
-                .await
-                .unwrap()
         );
 
         let err = provider
