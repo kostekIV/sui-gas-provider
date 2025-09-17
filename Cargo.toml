@@ -1,0 +1,26 @@
+[workspace]
+members  = ["crates/common", "crates/gas-provider-core", "crates/gas-provider-parallel"]
+resolver = "2"
+
+[workspace.package]
+authors     = ["Jan Koscisz <koscis.j@gmail.com>"]
+description = "todo"
+edition     = "2024"
+license     = "MIT"
+version     = "0.0.0"
+
+[workspace.dependencies]
+gas-provider-common = { path = "crates/common" }
+gas-provider-core   = { path = "crates/gas-provider-core" }
+
+bcs                     = "0.1.6"
+deadpool                = { version = "0.12.3" }
+futures                 = { version = "0.3.31" }
+parking_lot             = { version = "0.12.4" }
+rand                    = { version = "0.8.5" }
+sui-crypto              = { version = "0.0.7", features = ["pem", "secp256k1"] }
+sui-graphql-client      = { version = "0.0.7" }
+sui-sdk-types           = { version = "0.0.7", features = ["hash", "serde"] }
+sui-transaction-builder = { version = "0.0.7" }
+thiserror               = { version = "2.0.16" }
+tokio                   = { version = "1.47.1", features = ["full", "macros"] }
