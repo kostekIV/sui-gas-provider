@@ -223,6 +223,14 @@ mod tests {
             1
         );
 
+        eprintln!(
+            "{:?}",
+            Client::new_localhost()
+                .balance(address, None)
+                .await
+                .unwrap()
+        );
+
         let err = provider
             .get_gas_payment_for(address, 10 * FAUCET_AIRDROP, None)
             .await
