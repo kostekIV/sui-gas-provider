@@ -1,0 +1,19 @@
+[package]
+authors.workspace = true
+description       = "Core functionality for gas provider"
+edition.workspace = true
+license.workspace = true
+name              = "gas-provider-core"
+version.workspace = true
+
+[dependencies]
+gas-provider-common.workspace = true
+
+sui-graphql-client.workspace = true
+sui-sdk-types.workspace      = true
+
+[dev-dependencies]
+bcs.workspace        = true
+rand.workspace       = true
+sui-crypto.workspace = true
+tokio.workspace      = true

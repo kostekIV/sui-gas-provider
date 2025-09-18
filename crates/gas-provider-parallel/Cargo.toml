@@ -1,0 +1,24 @@
+[package]
+authors.workspace = true
+description       = "Gas provider for parallel transactions"
+edition.workspace = true
+license.workspace = true
+name              = "gas-provider-parallel"
+version.workspace = true
+
+[dependencies]
+gas-provider-common.workspace = true
+gas-provider-core.workspace   = true
+
+sui-crypto.workspace              = true
+sui-graphql-client.workspace      = true
+sui-sdk-types.workspace           = true
+sui-transaction-builder.workspace = true
+
+deadpool.workspace    = true
+futures.workspace     = true
+parking_lot.workspace = true
+
+[dev-dependencies]
+rand.workspace  = true
+tokio.workspace = true
