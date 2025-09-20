@@ -1,13 +1,15 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use gas_provider_common::{Balance, ProviderError, ProviderResult};
 use gas_provider_core::ProviderCore;
 use sui_crypto::SuiSigner;
 use sui_graphql_client::Client;
 use sui_sdk_types::{
-    Address, Argument, ChangedObject, IdOperation, ObjectReferenceWithOwner, TransactionEffects,
+    Address, Argument, ChangedObject, Digest, ExecutionStatus, IdOperation,
+    ObjectReferenceWithOwner, TransactionEffects,
 };
 use sui_transaction_builder::{Serialized, TransactionBuilder, unresolved::Input};
+use tokio::time::sleep;
 
 fn budget_for_create_coins_with_balance(coins_created: u64) -> u64 {
     let base_cost = 1_000;
@@ -17,6 +19,12 @@ fn budget_for_create_coins_with_balance(coins_created: u64) -> u64 {
     let transfer_cost = coins_created * 1_000;
 
     (base_cost + split_cost + transfer_cost) * 1_000 * (safety_overhead_percentage + 100) / 100
+}
+
+pub async fn wait_for_tx(client: &Client, digest: Digest) {
+    while client.transaction(digest).await.unwrap().is_none() {
+        sleep(Duration::from_millis(100)).await;
+    }
 }
 
 pub async fn create_coins_with_balance(
@@ -86,6 +94,12 @@ pub async fn create_coins_with_balance(
         .execute_tx(vec![signature], &transaction)
         .await?
         .ok_or(ProviderError::TransactionExecutionFailed)?;
+
+    if effects.status() == &ExecutionStatus::Success {
+        wait_for_tx(&client, effects.digest()).await;
+    } else {
+        panic!("{effects:?}")
+    }
 
     let coins = get_coins_from_tx(effects);
 
