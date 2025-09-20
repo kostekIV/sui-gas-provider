@@ -164,6 +164,7 @@ impl ProviderCore {
 
         Ok(coins)
     }
+
     pub fn balance_in_coins(coins: &[Coin]) -> u64 {
         coins.iter().map(|coin| coin.balance()).sum()
     }

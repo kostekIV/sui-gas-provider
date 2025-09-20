@@ -1,4 +1,10 @@
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::HashSet,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use deadpool::unmanaged::Pool;
 use gas_provider_common::{ProviderError, ProviderResult};
@@ -12,7 +18,7 @@ use sui_transaction_builder::{TransactionBuilder, unresolved::Input};
 
 use crate::{
     Coin, Config,
-    client::ParallelClient,
+    client::{ClientError, ParallelClient},
     tx_helpers::{create_coins_with_balance, get_gas_object_from_effects, wait_for_tx},
 };
 
@@ -27,6 +33,7 @@ pub struct SyncClient<S> {
     owner: Address,
     coin_pool: Pool<Coin>,
     known_coin_addresses: Arc<Mutex<HashSet<Address>>>,
+    is_failed: Arc<AtomicBool>,
 }
 
 impl<S: SuiSigner> SyncClient<S> {
@@ -67,6 +74,7 @@ impl<S: SuiSigner> SyncClient<S> {
             owner,
             coin_pool: Pool::from(initial_coins),
             known_coin_addresses: Arc::new(Mutex::new(known_addresses)),
+            is_failed: Arc::new(AtomicBool::new(false)),
         })
     }
 
@@ -96,18 +104,16 @@ impl<S: SuiSigner> SyncClient<S> {
             self.coin_pool.status().size
         );
 
-        let result = self
-            .coin_pool
+        self.coin_pool
             .remove()
             .await
-            .map(|coin| {
+            .inspect(|coin| {
                 debug!(
                     target: LOG_TARGET,
                     "Acquired coin: {} (balance: {})",
                     coin.reference.object_id(),
                     coin.balance
                 );
-                coin
             })
             .map_err(|e| {
                 error!(
@@ -115,11 +121,7 @@ impl<S: SuiSigner> SyncClient<S> {
                     "Failed to acquire coin from pool: {e:?}"
                 );
                 ProviderError::NoCoinsAvailable
-            });
-
-        error!(target: LOG_TARGET, "{result:?}");
-
-        result
+            })
     }
 
     async fn should_replenish_coin(&self, coin_balance: u64) -> bool {
@@ -278,9 +280,14 @@ impl<S: SuiSigner + Clone + Sync + Send> ParallelClient for SyncClient<S> {
     async fn fill_gas_and_execute(
         &self,
         builder: TransactionBuilder,
-    ) -> ProviderResult<sui_sdk_types::TransactionEffects> {
-        let coin = self.acquire_coin().await?;
+    ) -> Result<TransactionEffects, ClientError> {
+        if self.is_failed.load(Ordering::Acquire) {
+            return Err(ClientError::Unrecoverable(
+                "Client is in failed state due to previous unrecoverable error".to_string(),
+            ));
+        }
 
+        let coin = self.acquire_coin().await?;
         let execution_result = self
             .fill_gas_and_execute_internal(builder, coin.clone())
             .await;
@@ -299,31 +306,50 @@ impl<S: SuiSigner + Clone + Sync + Send> ParallelClient for SyncClient<S> {
                 }
 
                 let finality_result = wait_for_tx(&self.client, tx_digest).await;
-
                 if let Err(e) = finality_result {
                     error!(target: LOG_TARGET, "Failed to wait for transaction finality: {}", e);
-                    self.release_coin(get_gas_object_from_effects(coin, &effects))
-                        .await;
 
-                    return Err(e);
+                    let recovered_coin = get_gas_object_from_effects(coin, &effects);
+                    if !self.release_coin(recovered_coin).await {
+                        self.is_failed.store(true, Ordering::Release);
+
+                        return Err(ClientError::Unrecoverable(format!(
+                            "Failed to return coin after finality error: {}",
+                            e
+                        )));
+                    }
+
+                    return Err(ClientError::from(e));
                 }
 
                 trace!(target: LOG_TARGET, "Transaction finalized: {}", tx_digest);
-
                 effects
             },
             Err(e) => {
                 error!(target: LOG_TARGET, "Transaction execution failed: {}", e);
-                if let Err(e) = self.replenish_coin(*coin.reference.object_id()).await {
-                    error!(target: LOG_TARGET, "Replenish failed: {}", e);
+
+                if let Err(replenish_err) = self.replenish_coin(*coin.reference.object_id()).await {
+                    error!(target: LOG_TARGET, "Critical: Failed to replenish coin: {}", replenish_err);
+                    self.is_failed.store(true, Ordering::Release);
+
+                    return Err(ClientError::Unrecoverable(format!(
+                        "Cannot recover from execution failure: replenishment failed with {}",
+                        replenish_err
+                    )));
                 }
 
-                return Err(e);
+                return Err(ClientError::from(e));
             },
         };
 
-        self.release_coin(get_gas_object_from_effects(coin, &effects))
-            .await;
+        let recovered_coin = get_gas_object_from_effects(coin, &effects);
+        if !self.release_coin(recovered_coin).await {
+            self.is_failed.store(true, Ordering::Release);
+
+            return Err(ClientError::Unrecoverable(
+                "Failed to return coin after successful execution".to_string(),
+            ));
+        }
 
         Ok(effects)
     }
@@ -331,10 +357,15 @@ impl<S: SuiSigner + Clone + Sync + Send> ParallelClient for SyncClient<S> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        env,
+        str::FromStr,
+        sync::Arc,
+        time::{Duration, Instant},
+    };
+
     use log::info;
     use rand::Rng;
-    use std::time::Instant;
-    use std::{env, str::FromStr, sync::Arc, time::Duration};
     use sui_crypto::{SuiSigner, secp256k1::Secp256k1PrivateKey};
     use sui_graphql_client::{
         Client,
@@ -534,10 +565,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_sync_client_with_failures() {
+    async fn test_client_with_failures() {
         let _ = env_logger::builder().is_test(true).try_init();
 
-        let (owner, pk) = prepare_account(10).await;
+        let (owner, pk) = prepare_account(2).await;
         let client = Arc::new(Client::new_localhost());
         let config = Config {
             max_concurrent_txs: 100,
@@ -548,6 +579,24 @@ mod tests {
 
         let client = SyncClient::new(client, config, pk, owner).await.unwrap();
 
-        test_mixed_success_failure(&client, 1000, (2, 10)).await;
+        test_mixed_success_failure(&client, 1_000, (2, 10)).await;
+    }
+
+    #[tokio::test]
+    async fn test_client_often_replenish() {
+        let _ = env_logger::builder().is_test(true).try_init();
+
+        let (owner, pk) = prepare_account(2).await;
+        let client = Arc::new(Client::new_localhost());
+        let config = Config {
+            max_concurrent_txs: 10,
+            gas_budget: 1_000_000_000,
+            initial_balance_per_coin: 1_000_000_010,
+            max_gas_price: 1500,
+        };
+
+        let client = SyncClient::new(client, config, pk, owner).await.unwrap();
+
+        test_mixed_success_failure(&client, 30, (2, 10)).await;
     }
 }

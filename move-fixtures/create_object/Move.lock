@@ -2,7 +2,7 @@
 
 [move]
 version = 3
-manifest_digest = "D0C6AA2A843E883422642399294234097804EDF85A5A1BFB81FB7062EEB556CB"
+manifest_digest = "F2D1A67B6E0E2F377C98FEC24F20D10831C45F8E29B038ED08FFD65C0F394801"
 deps_digest = "F9B494B64F0615AED0E98FC12A85B85ECD2BC5185C22D30E7F67786BB52E507C"
 dependencies = [
   { id = "Bridge", name = "Bridge" },
@@ -50,7 +50,7 @@ flavor = "sui"
 [env]
 
 [env.localnet]
-chain-id = "2d84a7a7"
-original-published-id = "0x53d08f06e97ba83dc0fef31574ad8158696cebd1fe1ffd73ee5c54e701533341"
-latest-published-id = "0x53d08f06e97ba83dc0fef31574ad8158696cebd1fe1ffd73ee5c54e701533341"
+chain-id = "8b8a3f19"
+original-published-id = "0xfd7c9db72e27b217d50c69ae807336a8befdedc90381a442c89a232858de0446"
+latest-published-id = "0xfd7c9db72e27b217d50c69ae807336a8befdedc90381a442c89a232858de0446"
 published-version = "1"
