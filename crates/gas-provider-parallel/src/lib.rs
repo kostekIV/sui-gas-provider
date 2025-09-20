@@ -1,5 +1,5 @@
 use gas_provider_common::Balance;
-use sui_sdk_types::Address;
+use sui_sdk_types::ObjectReference;
 
 mod client;
 mod sync;
@@ -18,6 +18,6 @@ pub struct Config {
 
 #[derive(Clone, Debug)]
 pub struct Coin {
-    pub address: Address,
+    pub reference: ObjectReference,
     pub balance: Balance,
 }

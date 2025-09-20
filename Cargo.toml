@@ -15,7 +15,9 @@ gas-provider-core   = { path = "crates/gas-provider-core" }
 
 bcs                     = "0.1.6"
 deadpool                = { version = "0.12.3" }
+env_logger              = { version = "0.11.8" }
 futures                 = { version = "0.3.31" }
+log                     = { version = "0.4.28" }
 parking_lot             = { version = "0.12.4" }
 rand                    = { version = "0.8.5" }
 sui-crypto              = { version = "0.0.7", features = ["pem", "secp256k1"] }

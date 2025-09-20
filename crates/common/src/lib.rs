@@ -6,7 +6,7 @@ pub const SUI_COIN_TYPE: &str = "0x2::coin::Coin<0x2::sui::SUI>";
 
 #[derive(Error, Debug)]
 pub enum ProviderError {
-    #[error("{0}")]
+    #[error("{0:?}")]
     SuiClient(#[from] SuiError),
     #[error("Insufficient balance: required {required}, available {available}")]
     InsufficientBalance { required: u64, available: u64 },

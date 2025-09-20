@@ -4,7 +4,7 @@ public struct SimpleObject has key, store {
     id: UID,
 }
 
-public fun create_object(ctx: &mut TxContext) {
+entry fun create_object(ctx: &mut TxContext) {
     let obj = SimpleObject {
         id: object::new(ctx),
     };
@@ -12,9 +12,6 @@ public fun create_object(ctx: &mut TxContext) {
     transfer::transfer(obj, tx_context::sender(ctx));
 }
 
-public fun create_shared_object(ctx: &mut TxContext) {
-    let obj = SimpleObject {
-        id: object::new(ctx),
-    };
-    transfer::share_object(obj);
+entry fun create_object_fail(_: &mut TxContext) {
+    abort 421
 }
