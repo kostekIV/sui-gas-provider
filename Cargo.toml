@@ -1,5 +1,11 @@
 [workspace]
-members  = ["crates/common", "crates/gas-provider-core", "crates/gas-provider-parallel"]
+members = [
+  "bin/benchmark-clients",
+  "crates/common",
+  "crates/gas-provider-core",
+  "crates/gas-provider-parallel",
+  "crates/test-utils",
+]
 resolver = "2"
 
 [workspace.package]
@@ -10,12 +16,17 @@ license     = "MIT"
 version     = "0.0.0"
 
 [workspace.dependencies]
-gas-provider-common = { path = "crates/common" }
-gas-provider-core   = { path = "crates/gas-provider-core" }
+gas-provider-common   = { path = "crates/common" }
+gas-provider-core     = { path = "crates/gas-provider-core" }
+gas-provider-parallel = { path = "crates/gas-provider-parallel" }
+test-utils            = { path = "crates/test-utils" }
 
-bcs                     = "0.1.6"
+anyhow                  = { version = "1.0.100" }
+bcs                     = { version = "0.1.6" }
 deadpool                = { version = "0.12.3" }
+env_logger              = { version = "0.11.8" }
 futures                 = { version = "0.3.31" }
+log                     = { version = "0.4.28" }
 parking_lot             = { version = "0.12.4" }
 rand                    = { version = "0.8.5" }
 sui-crypto              = { version = "0.0.7", features = ["pem", "secp256k1"] }

@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use gas_provider_common::{ProviderError, ProviderResult, SUI_COIN_TYPE};
-use sui_graphql_client::{Client, Page, PaginationFilter};
+use sui_graphql_client::{Client, Direction, Page, PaginationFilter, query_types::ObjectFilter};
 use sui_sdk_types::{Address, framework::Coin};
 
 #[derive(Clone)]
@@ -20,7 +20,7 @@ impl ProviderCore {
         }
     }
 
-    pub async fn get_coins(
+    async fn get_coins(
         &self,
         owner: Address,
         cursor: Option<String>,
@@ -119,6 +119,50 @@ impl ProviderCore {
         Ok(Coin::try_from_object(&object)
             .ok_or(ProviderError::Custom("Object is not a coin".to_owned()))?
             .into_owned())
+    }
+
+    pub async fn get_coins_by_address(
+        &self,
+        object_ids: Vec<Address>,
+    ) -> ProviderResult<Vec<Coin<'static>>> {
+        let mut cursor = None;
+        let mut coins = vec![];
+
+        while cursor.is_none() {
+            let resp = self
+                .client
+                .objects(
+                    Some(ObjectFilter {
+                        type_: None,
+                        owner: None,
+                        object_ids: Some(object_ids.clone()),
+                    }),
+                    PaginationFilter {
+                        direction: Direction::Forward,
+                        cursor,
+                        limit: None,
+                    },
+                )
+                .await?;
+
+            let (page_info, fetched_coins) = resp.into_parts();
+
+            if page_info.has_next_page {
+                cursor = page_info.end_cursor
+            } else {
+                cursor = None
+            }
+
+            for c in fetched_coins {
+                coins.push(
+                    Coin::try_from_object(&c)
+                        .ok_or(ProviderError::Custom("Object is not a coin".to_owned()))?
+                        .into_owned(),
+                )
+            }
+        }
+
+        Ok(coins)
     }
 
     pub fn balance_in_coins(coins: &[Coin]) -> u64 {
