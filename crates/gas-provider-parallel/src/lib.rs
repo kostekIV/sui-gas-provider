@@ -1,11 +1,9 @@
 use gas_provider_common::Balance;
 use sui_sdk_types::ObjectReference;
 
-mod client;
 mod sync;
 mod tx_helpers;
 
-pub use client::ParallelClient;
 pub use sync::SyncClient;
 
 #[derive(Clone)]

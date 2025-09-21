@@ -99,9 +99,9 @@ dependencies = [
 
 [[package]]
 name = "anyhow"
-version = "1.0.99"
+version = "1.0.100"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0674a1ddeecb70197781e945de4b3b8ffb61fa939a5597bcf48503737663100"
+checksum = "a23eb6b1614318a8071c9b2521f36b424b2c83db5eb3a0fead4a6c0809af6e61"
 
 [[package]]
 name = "async-stream"
@@ -196,6 +196,18 @@ name = "beef"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a8241f3ebb85c056b509d4327ad0358fbbba6ffb340bf388f26350aeda225b1"
+
+[[package]]
+name = "benchmark-clients"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "env_logger",
+ "gas-provider-parallel",
+ "sui-graphql-client",
+ "test-utils",
+ "tokio",
+]
 
 [[package]]
 name = "bitflags"
@@ -749,6 +761,7 @@ version = "0.0.0"
 dependencies = [
  "sui-graphql-client",
  "sui-sdk-types",
+ "sui-transaction-builder",
  "thiserror 2.0.16",
 ]
 
@@ -771,7 +784,6 @@ version = "0.0.0"
 dependencies = [
  "deadpool",
  "env_logger",
- "futures",
  "gas-provider-common",
  "gas-provider-core",
  "log",
@@ -781,6 +793,7 @@ dependencies = [
  "sui-graphql-client",
  "sui-sdk-types",
  "sui-transaction-builder",
+ "test-utils",
  "tokio",
 ]
 
@@ -1587,7 +1600,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.59.0",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -2161,6 +2174,21 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
+]
+
+[[package]]
+name = "test-utils"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "gas-provider-common",
+ "log",
+ "rand 0.8.5",
+ "sui-crypto",
+ "sui-graphql-client",
+ "sui-sdk-types",
+ "sui-transaction-builder",
+ "tokio",
 ]
 
 [[package]]

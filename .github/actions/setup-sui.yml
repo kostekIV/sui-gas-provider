@@ -1,0 +1,57 @@
+name: 'Setup Sui Local Network'
+description: 'Download Sui binary and start local network with faucet, indexer, and GraphQL'
+inputs:
+  sui-binary-version:
+    description: 'Sui binary version to download'
+    required: false
+    default: '1.48.0'
+  sui-network-release:
+    description: 'Sui network release (testnet, mainnet)'
+    required: false
+    default: 'testnet'
+  epoch-duration-ms:
+    description: 'Epoch duration in milliseconds'
+    required: false
+    default: '10000'
+  pg-port:
+    description: 'PostgreSQL port for indexer'
+    required: false
+    default: '5432'
+  pg-db-name:
+    description: 'PostgreSQL database name'
+    required: false
+    default: 'sui_indexer_v2'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Download and setup Sui binary
+      shell: bash
+      env:
+        SUI_BINARY_VERSION: ${{ inputs.sui-binary-version }}
+        SUI_NETWORK_RELEASE: ${{ inputs.sui-network-release }}
+        EPOCH_DURATION_MS: ${{ inputs.epoch-duration-ms }}
+        PG_PORT: ${{ inputs.pg-port }}
+        PG_DB_NAME: ${{ inputs.pg-db-name }}
+      run: |
+        ASSET_NAME="sui-$SUI_NETWORK_RELEASE-v$SUI_BINARY_VERSION-ubuntu-x86_64.tgz"
+        download_url="https://github.com/mystenlabs/sui/releases/download/$SUI_NETWORK_RELEASE-v$SUI_BINARY_VERSION/$ASSET_NAME"
+
+        echo "Downloading $SUI_NETWORK_RELEASE binary from $download_url"
+        wget -q $download_url -O sui.tgz
+        tar -zxvf sui.tgz ./sui
+        chmod +x ./sui
+        
+        echo "Adding sui binary to PATH"
+        echo "$(pwd)" >> $GITHUB_PATH
+        
+        echo "Starting local network with faucet, indexer (port $PG_PORT) and GraphQL"
+        echo "Epoch duration: $EPOCH_DURATION_MS ms"
+        ./sui start \
+          --force-regenesis \
+          --with-faucet \
+          --with-indexer \
+          --with-graphql \
+          --pg-port $PG_PORT \
+          --pg-db-name $PG_DB_NAME \
+          --epoch-duration-ms $EPOCH_DURATION_MS &

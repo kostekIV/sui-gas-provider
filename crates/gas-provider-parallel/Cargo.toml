@@ -16,7 +16,6 @@ sui-sdk-types.workspace           = true
 sui-transaction-builder.workspace = true
 
 deadpool.workspace    = true
-futures.workspace     = true
 log.workspace         = true
 parking_lot.workspace = true
 tokio.workspace       = true
@@ -24,3 +23,4 @@ tokio.workspace       = true
 [dev-dependencies]
 env_logger.workspace = true
 rand.workspace       = true
+test-utils.workspace = true

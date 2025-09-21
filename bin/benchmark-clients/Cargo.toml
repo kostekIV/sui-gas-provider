@@ -1,0 +1,15 @@
+[package]
+authors.workspace = true
+description       = "Client benchmarks"
+edition.workspace = true
+license.workspace = true
+name              = "benchmark-clients"
+version.workspace = true
+
+[dependencies]
+anyhow.workspace                = true
+env_logger.workspace            = true
+gas-provider-parallel.workspace = true
+sui-graphql-client.workspace    = true
+test-utils.workspace            = true
+tokio.workspace                 = true
