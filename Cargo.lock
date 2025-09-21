@@ -787,7 +787,6 @@ dependencies = [
  "gas-provider-common",
  "gas-provider-core",
  "log",
- "parking_lot",
  "rand 0.8.5",
  "sui-crypto",
  "sui-graphql-client",

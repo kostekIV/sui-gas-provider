@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gas_provider_parallel::{Config, SyncClient};
+use gas_provider_parallel::{Config, PoolClient};
 use sui_graphql_client::Client;
 use test_utils::{prepare_account, test_mixed_success_failure};
 
@@ -24,7 +24,7 @@ async fn benchmark_sync_client() {
         max_gas_price: 1500,
     };
 
-    let client = SyncClient::new(client, config, pk, owner).await.unwrap();
+    let client = PoolClient::new(client, config, pk, owner).await.unwrap();
 
     let summary = test_mixed_success_failure(&client, 10_000, (2, 10)).await;
 

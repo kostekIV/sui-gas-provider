@@ -4,54 +4,40 @@ use gas_provider_common::{ProviderError, ProviderResult, SUI_COIN_TYPE};
 use sui_graphql_client::{Client, Direction, Page, PaginationFilter, query_types::ObjectFilter};
 use sui_sdk_types::{Address, framework::Coin};
 
+/// GraphQL client wrapper for coin selection and management.
+///
+/// Provides coin selection algorithms and balance queries for gas payment.
 #[derive(Clone)]
 pub struct ProviderCore {
     client: Arc<Client>,
 }
 
 impl ProviderCore {
+    /// Creates a provider with the specified GraphQL client.
     pub fn new(client: Arc<Client>) -> Self {
         Self { client }
     }
 
+    /// Creates a provider connected to Sui devnet.
     pub fn new_devnet() -> Self {
         Self {
             client: Arc::new(Client::new_devnet()),
         }
     }
 
-    async fn get_coins(
-        &self,
-        owner: Address,
-        cursor: Option<String>,
-        excluded_coins: Option<&BTreeSet<Address>>,
-    ) -> ProviderResult<Page<Coin<'static>>> {
-        let coins = self
-            .client
-            .coins(
-                owner,
-                Some(SUI_COIN_TYPE),
-                PaginationFilter {
-                    direction: Default::default(),
-                    cursor,
-                    limit: None,
-                },
-            )
-            .await?;
-
-        let (info, data) = coins.into_parts();
-
-        let filtered_data = if let Some(excluded_coins) = excluded_coins {
-            data.into_iter()
-                .filter(|coin| !excluded_coins.contains(coin.id()))
-                .collect()
-        } else {
-            data
-        };
-
-        Ok(Page::new(info, filtered_data))
-    }
-
+    /// Selects coins from an owner's account to meet a gas budget.
+    ///
+    /// Returns addresses of coins whose combined balance meets or exceeds
+    /// the required budget. Coins are selected using a greedy algorithm,
+    /// preferring larger coins first.
+    ///
+    /// # Parameters
+    /// - `owner` - Address of the coin owner
+    /// - `budget` - Required gas amount in MIST
+    /// - `exclude` - Optional list of coin addresses to exclude from selection
+    ///
+    /// # Errors
+    /// Returns `InsufficientBalance` if the owner doesn't have enough funds.
     pub async fn get_gas_payment_for(
         &self,
         owner: Address,
@@ -121,6 +107,13 @@ impl ProviderCore {
             .into_owned())
     }
 
+    /// Fetches multiple coin objects by their addresses.
+    ///
+    /// Paginates through results to fetch all requested coins.
+    ///
+    /// # Errors
+    /// - `ObjectNotFound` if any address doesn't exist
+    /// - `Custom` error if any object isn't a coin
     pub async fn get_coins_by_address(
         &self,
         object_ids: Vec<Address>,
@@ -165,43 +158,40 @@ impl ProviderCore {
         Ok(coins)
     }
 
-    pub fn balance_in_coins(coins: &[Coin]) -> u64 {
+    fn balance_in_coins(coins: &[Coin]) -> u64 {
         coins.iter().map(|coin| coin.balance()).sum()
     }
 
-    pub async fn find_coins_with_sufficient_balance(
+    async fn get_coins(
         &self,
         owner: Address,
-        required_balance: u64,
-        exclude: Option<Vec<Address>>,
-    ) -> ProviderResult<Vec<Coin<'static>>> {
-        let excluded = exclude.map(BTreeSet::from_iter);
-        let mut all_coins = Vec::new();
-        let mut cursor = None;
-        let mut total_balance = 0;
+        cursor: Option<String>,
+        excluded_coins: Option<&BTreeSet<Address>>,
+    ) -> ProviderResult<Page<Coin<'static>>> {
+        let coins = self
+            .client
+            .coins(
+                owner,
+                Some(SUI_COIN_TYPE),
+                PaginationFilter {
+                    direction: Default::default(),
+                    cursor,
+                    limit: None,
+                },
+            )
+            .await?;
 
-        loop {
-            let page = self.get_coins(owner, cursor, excluded.as_ref()).await?;
-            let page_balance = Self::balance_in_coins(page.data());
+        let (info, data) = coins.into_parts();
 
-            all_coins.extend_from_slice(page.data());
-            total_balance += page_balance;
+        let filtered_data = if let Some(excluded_coins) = excluded_coins {
+            data.into_iter()
+                .filter(|coin| !excluded_coins.contains(coin.id()))
+                .collect()
+        } else {
+            data
+        };
 
-            if total_balance >= required_balance {
-                break;
-            }
-
-            if !page.page_info().has_next_page || page.page_info().end_cursor.is_none() {
-                return Err(ProviderError::InsufficientBalance {
-                    required: required_balance,
-                    available: total_balance,
-                });
-            }
-
-            cursor = page.page_info().end_cursor.clone();
-        }
-
-        Ok(all_coins)
+        Ok(Page::new(info, filtered_data))
     }
 }
 
