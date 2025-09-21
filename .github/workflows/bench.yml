@@ -1,6 +1,6 @@
 # taken mostly from https://github.com/MystenLabs/sui-rust-sdk/blob/528dfc62967d29c46fbe410fc59da22092ea15aa/.github/workflows/ci.yml#L1
 
-name: CI
+name: Bench
 
 on:  
   pull_request:

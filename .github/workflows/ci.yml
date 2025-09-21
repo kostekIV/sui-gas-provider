@@ -48,18 +48,10 @@ jobs:
       - name: Setup Sui Local Network
         uses: ./.github/actions/setup-sui
 
-      - name: Run tests that require local network (GraphQL Client and Tx Builder)
+      - name: Run tests that require local network
         env:
           NETWORK: "local" # other expected options are mainnet, testnet, or devnet, or an actual URL to a GraphQL server: http://localhost:port
         run: |
           sleep $((EPOCH_DURATION_MS / 1000)) # wait for the network to get to epoch #2
           PACKAGE_ID=$(cd move-fixtures/create_object && sui client publish --json | jq -r '.objectChanges[] | select(.type == "published") | .packageId')
           PACKAGE_ID=${PACKAGE_ID} make all-checks
-
-      - name: Run benchmarks
-        if: github.event_name == 'pull_request'
-        env:
-          NETWORK: "local" # other expected options are mainnet, testnet, or devnet, or an actual URL to a GraphQL server: http://localhost:port
-        run: |
-          PACKAGE_ID=$(cd move-fixtures/create_object && sui client publish --json | jq -r '.objectChanges[] | select(.type == "published") | .packageId')
-          PACKAGE_ID=${PACKAGE_ID} cargo run --release -p benchmark-clients > benchmark.output
