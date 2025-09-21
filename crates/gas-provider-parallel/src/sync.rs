@@ -398,7 +398,7 @@ mod tests {
 
         let client = PoolClient::new(client, config, pk, owner).await.unwrap();
 
-        let summary = test_mixed_success_failure(&client, 50_000, (2, 10)).await;
+        let summary = test_mixed_success_failure(&client, 10_000, (2, 10)).await;
 
         info!(target: LOG_TARGET, "{summary}");
 

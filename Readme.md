@@ -113,12 +113,20 @@ let config100 = Config {
     initial_balance_per_coin: 1_000_000_000,
     max_gas_price: 1500,
 };
+
+let config200 = Config {
+    max_concurrent_txs: 200,
+    gas_budget: 10_000_000,
+    initial_balance_per_coin: 1_000_000_000,
+    max_gas_price: 1500,
+};
 ```
 
 | config    | Pool Size | Transactions | Throughput  |
 |-----------|-----------|--------------|-------------|
 | config50  | 50        | 10,000       | 55.75 tx/s  |
 | config100 | 100       | 10,000       | 103.89 tx/s |
+| config200 | 100       | 10,000       | 175.09 tx/s |
 
 Bottlenecks:
 
