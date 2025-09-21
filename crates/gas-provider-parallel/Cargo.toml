@@ -15,10 +15,9 @@ sui-graphql-client.workspace      = true
 sui-sdk-types.workspace           = true
 sui-transaction-builder.workspace = true
 
-deadpool.workspace    = true
-log.workspace         = true
-parking_lot.workspace = true
-tokio.workspace       = true
+deadpool.workspace = true
+log.workspace      = true
+tokio.workspace    = true
 
 [dev-dependencies]
 env_logger.workspace = true

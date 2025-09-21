@@ -14,7 +14,6 @@ use sui_crypto::SuiSigner;
 use sui_graphql_client::Client;
 use sui_sdk_types::{Address, ExecutionStatus, Transaction, TransactionEffects};
 use sui_transaction_builder::{TransactionBuilder, unresolved::Input};
-
 use tokio::sync::Mutex;
 
 use crate::{
@@ -293,7 +292,8 @@ impl<S: SuiSigner + Clone + Sync + Send> ParallelClient for PoolClient<S> {
     ///
     /// - `ClientResult::Ok` - Transaction executed successfully
     /// - `ClientResult::Recoverable` - Temporary failure, retry possible
-    /// - `ClientResult::Unrecoverable` - Pool exhausted, client permanently failed
+    /// - `ClientResult::Unrecoverable` - Pool exhausted, client permanently
+    ///   failed
     async fn fill_gas_and_execute(&self, builder: TransactionBuilder) -> ClientResult {
         if self.is_failed.load(Ordering::Acquire) {
             return ClientResult::Unrecoverable(ProviderError::Custom(

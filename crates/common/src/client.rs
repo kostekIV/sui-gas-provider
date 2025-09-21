@@ -8,7 +8,8 @@ use crate::ProviderError;
 /// Result of a transaction execution attempt.
 ///
 /// Distinguishes between successful execution, temporary failures that can be
-/// retried, and permanent failures that indicate the client can no longer operate.
+/// retried, and permanent failures that indicate the client can no longer
+/// operate.
 #[derive(Debug)]
 pub enum ClientResult {
     /// Transaction executed successfully with effects.
@@ -16,7 +17,8 @@ pub enum ClientResult {
 
     /// Temporary failure that may succeed on retry.
     ///
-    /// Examples: network timeout, coin temporarily unavailable, gas price spike.
+    /// Examples: network timeout, coin temporarily unavailable, gas price
+    /// spike.
     Recoverable(ProviderError),
 
     /// Permanent failure indicating the client cannot continue.
