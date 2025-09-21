@@ -42,6 +42,9 @@ jobs:
 
       - name: Install tools
         run: make setup-env
+      
+      - name: Compile
+        run: cargo build --release -p benchmark-clients
 
       - name: Setup Sui Local Network
         uses: ./.github/actions/setup-sui
@@ -57,7 +60,7 @@ jobs:
           sui client switch --env localnet
           sui client faucet
           PACKAGE_ID=$(cd move-fixtures/create_object && sui client publish --json | jq -r '.objectChanges[] | select(.type == "published") | .packageId')
-          PACKAGE_ID=${PACKAGE_ID} cargo run --release -p benchmark-clients > benchmark.output
+          PACKAGE_ID=${PACKAGE_ID} ./target/release/benchmark-clients > benchmark.output
       - name: Post benchmarks
         uses: actions/github-script@v7
         with:
