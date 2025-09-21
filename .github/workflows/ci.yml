@@ -46,7 +46,7 @@ jobs:
         run: make setup-env
 
       - name: Setup Sui Local Network
-        uses: ./.github/actions/setup-sui.yml
+        uses: ./.github/actions/setup-sui
 
       - name: Run tests that require local network (GraphQL Client and Tx Builder)
         env:
