@@ -18,7 +18,7 @@ async fn benchmark_sync_client() {
     let client = Arc::new(Client::new_localhost());
 
     let config = Config {
-        max_concurrent_txs: 50,
+        max_concurrent_txs: 100,
         gas_budget: 10_000_000,
         initial_balance_per_coin: 1_000_000_000,
         max_gas_price: 1500,
