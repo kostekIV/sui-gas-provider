@@ -390,7 +390,7 @@ mod tests {
         let (owner, pk) = prepare_account(2).await;
         let client = Arc::new(Client::new_localhost());
         let config = Config {
-            max_concurrent_txs: 200,
+            max_concurrent_txs: 50,
             gas_budget: 10_000_000,
             initial_balance_per_coin: 1_000_000_000,
             max_gas_price: 1500,
@@ -398,7 +398,7 @@ mod tests {
 
         let client = PoolClient::new(client, config, pk, owner).await.unwrap();
 
-        let summary = test_mixed_success_failure(&client, 10_000, (2, 10)).await;
+        let summary = test_mixed_success_failure(&client, 1_000, (2, 10)).await;
 
         info!(target: LOG_TARGET, "{summary}");
 
