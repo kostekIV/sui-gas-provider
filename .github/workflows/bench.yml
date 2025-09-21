@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   run_tests_with_network:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-large
     permissions:
       pull-requests: write
       contents: read
@@ -49,6 +49,7 @@ jobs:
       - name: Run benchmarks
         env:
           NETWORK: "local" # other expected options are mainnet, testnet, or devnet, or an actual URL to a GraphQL server: http://localhost:port
+          RUST_LOG: gas_provider=debug
         run: |
           sui client -y
           sui client new-env --alias localnet --rpc http://127.0.0.1:9000
