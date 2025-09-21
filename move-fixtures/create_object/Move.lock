@@ -50,7 +50,7 @@ flavor = "sui"
 [env]
 
 [env.localnet]
-chain-id = "94b158d1"
-original-published-id = "0x4ec38f6c3a8e98d97093617542b71571fb60e64bf48cb1d173c224e72235604e"
-latest-published-id = "0x4ec38f6c3a8e98d97093617542b71571fb60e64bf48cb1d173c224e72235604e"
+chain-id = "9cc4811f"
+original-published-id = "0x9523cc2d5f2073f229461a962f6b917f1859b6034f9c1fc9c2f7e44a5df2a66d"
+latest-published-id = "0x9523cc2d5f2073f229461a962f6b917f1859b6034f9c1fc9c2f7e44a5df2a66d"
 published-version = "1"

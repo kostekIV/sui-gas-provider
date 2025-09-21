@@ -6,6 +6,19 @@ Gas coin pool management for concurrent Sui blockchain transactions.
 
 Manages a fixed-size pool of pre-funded gas coins for parallel transaction execution. Each transaction acquires a coin from the pool, uses it for gas, and returns it (or a replacement if depleted).
 
+**For single/sequentiall transaction you can use `ProviderCore` from `gas-provider-core` crate**
+
+```rust
+let provider = ProviderCore::new(Arc::new(Client::new_localhost()));
+
+let coin_owner: Address = ...;
+let budget = 1_000_000;
+let payment = provider
+    .get_gas_payment_for(coin_owner, budget, None)
+    .await
+    .unwrap(); // returns Vec<Address> of coins that can be used for payment with given buthed
+```
+
 ## Architecture
 
 ```md
@@ -112,6 +125,8 @@ Bottlenecks:
 - Each coin limited to ~(Sui finality time) + network response time
 - Pool size caps maximum concurrency
 - Replenishment adds overhead per depleted coin
+
+Its best to create config such that `Replenishment` of the coin is kept to minimun.
 
 ## Limitations/todo
 

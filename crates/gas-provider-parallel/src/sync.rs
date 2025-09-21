@@ -10,11 +10,12 @@ use deadpool::unmanaged::Pool;
 use gas_provider_common::{ClientResult, ParallelClient, ProviderError, ProviderResult};
 use gas_provider_core::ProviderCore;
 use log::{debug, error, info, trace, warn};
-use parking_lot::Mutex;
 use sui_crypto::SuiSigner;
 use sui_graphql_client::Client;
 use sui_sdk_types::{Address, ExecutionStatus, Transaction, TransactionEffects};
 use sui_transaction_builder::{TransactionBuilder, unresolved::Input};
+
+use tokio::sync::Mutex;
 
 use crate::{
     Coin, Config,
@@ -23,8 +24,14 @@ use crate::{
 
 const LOG_TARGET: &str = "gas_provider::sync";
 
+/// Pool-based gas provider for concurrent transaction execution.
+///
+/// Maintains a fixed-size pool of gas coins that are acquired for transaction
+/// execution and returned after use. Coins below the gas budget threshold are
+/// automatically replaced. The client marks itself as failed if it cannot
+/// maintain the pool due to insufficient funds.
 #[derive(Clone)]
-pub struct SyncClient<S> {
+pub struct PoolClient<S> {
     client: Arc<Client>,
     provider_core: ProviderCore,
     config: Config,
@@ -35,7 +42,18 @@ pub struct SyncClient<S> {
     is_failed: Arc<AtomicBool>,
 }
 
-impl<S: SuiSigner> SyncClient<S> {
+impl<S: SuiSigner> PoolClient<S> {
+    /// Creates a new gas provider with the specified configuration.
+    ///
+    /// Initializes a pool of gas coins based on `config.max_concurrent_txs`.
+    /// Each coin is created with `config.initial_balance_per_coin` balance.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if:
+    /// - Initial coin creation fails
+    /// - Owner account has insufficient funds
+    /// - Network connectivity issues occur
     pub async fn new(
         client: Arc<Client>,
         config: Config,
@@ -50,8 +68,16 @@ impl<S: SuiSigner> SyncClient<S> {
 
         let provider_core = ProviderCore::new(client.clone());
 
-        let initial_coins =
-            Self::create_initial_coins(&client, &provider_core, &config, &signer, owner).await?;
+        let initial_coins = create_coins_with_balance(
+            &client,
+            &provider_core,
+            config.initial_balance_per_coin,
+            config.max_concurrent_txs,
+            owner,
+            &signer,
+            None,
+        )
+        .await?;
 
         let known_addresses = initial_coins
             .iter()
@@ -75,25 +101,6 @@ impl<S: SuiSigner> SyncClient<S> {
             known_coin_addresses: Arc::new(Mutex::new(known_addresses)),
             is_failed: Arc::new(AtomicBool::new(false)),
         })
-    }
-
-    async fn create_initial_coins(
-        client: &Arc<Client>,
-        provider_core: &ProviderCore,
-        config: &Config,
-        signer: &S,
-        owner: Address,
-    ) -> ProviderResult<Vec<Coin>> {
-        create_coins_with_balance(
-            client,
-            provider_core,
-            config.initial_balance_per_coin,
-            config.max_concurrent_txs,
-            owner,
-            signer,
-            None,
-        )
-        .await
     }
 
     async fn acquire_coin(&self) -> ProviderResult<Coin> {
@@ -132,15 +139,15 @@ impl<S: SuiSigner> SyncClient<S> {
             target: LOG_TARGET,
             "Replenishing depleted coin: {depleted_coin_id}"
         );
+        // This function must be fully guarded by a lock.
+        // TODO: Instead of using an async lock, use a task synchronized via channels.
+        let mut known = self.known_coin_addresses.lock().await;
 
-        let exclude_addresses: Vec<Address> = {
-            let known = self.known_coin_addresses.lock();
-            known
-                .iter()
-                .copied()
-                .filter(|&addr| addr != depleted_coin_id)
-                .collect()
-        };
+        let exclude_addresses: Vec<Address> = known
+            .iter()
+            .copied()
+            .filter(|&addr| addr != depleted_coin_id)
+            .collect();
 
         let new_coins = create_coins_with_balance(
             &self.client,
@@ -172,9 +179,8 @@ impl<S: SuiSigner> SyncClient<S> {
             new_coin.balance
         );
 
-        let mut coin_addresses = self.known_coin_addresses.lock();
-        coin_addresses.insert(*new_coin.reference.object_id());
-        coin_addresses.remove(&depleted_coin_id);
+        known.insert(*new_coin.reference.object_id());
+        known.remove(&depleted_coin_id);
 
         Ok(new_coin)
     }
@@ -205,6 +211,7 @@ impl<S: SuiSigner> SyncClient<S> {
 
     async fn release_coin(&self, coin: Coin) -> bool {
         let id = *coin.reference.object_id();
+
         match self.return_coin(coin).await {
             Err(ProviderError::NoCoinsAvailable) => return false,
             Err(e) => error!(
@@ -275,7 +282,18 @@ impl<S: SuiSigner> SyncClient<S> {
     }
 }
 
-impl<S: SuiSigner + Clone + Sync + Send> ParallelClient for SyncClient<S> {
+impl<S: SuiSigner + Clone + Sync + Send> ParallelClient for PoolClient<S> {
+    /// Executes a transaction using a coin from the pool.
+    ///
+    /// Acquires a gas coin, executes the transaction, and returns the coin
+    /// to the pool (or creates a replacement if depleted). The client enters
+    /// a failed state if it cannot replenish depleted coins.
+    ///
+    /// # Returns
+    ///
+    /// - `ClientResult::Ok` - Transaction executed successfully
+    /// - `ClientResult::Recoverable` - Temporary failure, retry possible
+    /// - `ClientResult::Unrecoverable` - Pool exhausted, client permanently failed
     async fn fill_gas_and_execute(&self, builder: TransactionBuilder) -> ClientResult {
         if self.is_failed.load(Ordering::Acquire) {
             return ClientResult::Unrecoverable(ProviderError::Custom(
@@ -363,7 +381,7 @@ mod tests {
     use sui_graphql_client::Client;
     use test_utils::{prepare_account, test_mixed_success_failure};
 
-    use crate::{Config, SyncClient, sync::LOG_TARGET};
+    use crate::{Config, PoolClient, sync::LOG_TARGET};
 
     #[tokio::test]
     async fn test_client_with_failures() {
@@ -372,19 +390,19 @@ mod tests {
         let (owner, pk) = prepare_account(2).await;
         let client = Arc::new(Client::new_localhost());
         let config = Config {
-            max_concurrent_txs: 50,
+            max_concurrent_txs: 200,
             gas_budget: 10_000_000,
             initial_balance_per_coin: 1_000_000_000,
             max_gas_price: 1500,
         };
 
-        let client = SyncClient::new(client, config, pk, owner).await.unwrap();
+        let client = PoolClient::new(client, config, pk, owner).await.unwrap();
 
-        let summary = test_mixed_success_failure(&client, 1_000, (2, 10)).await;
+        let summary = test_mixed_success_failure(&client, 50_000, (2, 10)).await;
 
         info!(target: LOG_TARGET, "{summary}");
 
-        let allowed_unexpected_tx = 50;
+        let allowed_unexpected_tx = 0;
 
         assert!(
             summary.unexpected_success <= allowed_unexpected_tx,
@@ -409,13 +427,13 @@ mod tests {
             max_gas_price: 1500,
         };
 
-        let client = SyncClient::new(client, config, pk, owner).await.unwrap();
+        let client = PoolClient::new(client, config, pk, owner).await.unwrap();
 
         let summary = test_mixed_success_failure(&client, 30, (2, 10)).await;
 
         info!(target: LOG_TARGET, "{summary}");
 
-        let allowed_unexpected_tx = 5;
+        let allowed_unexpected_tx = 0;
 
         assert!(
             summary.unexpected_success <= allowed_unexpected_tx,
