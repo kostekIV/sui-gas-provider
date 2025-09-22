@@ -21,7 +21,7 @@ use crate::{
     tx_helpers::{create_coins_with_balance, get_gas_object_from_effects, wait_for_tx},
 };
 
-const LOG_TARGET: &str = "gas_provider::sync";
+const LOG_TARGET: &str = "gas_provider::pool";
 
 /// Pool-based gas provider for concurrent transaction execution.
 ///
@@ -41,7 +41,7 @@ pub struct PoolClient<S> {
     is_failed: Arc<AtomicBool>,
 }
 
-impl<S: SuiSigner> PoolClient<S> {
+impl<S: SuiSigner + Clone + Sync + Send + 'static> PoolClient<S> {
     /// Creates a new gas provider with the specified configuration.
     ///
     /// Initializes a pool of gas coins based on `config.max_concurrent_txs`.
@@ -129,74 +129,96 @@ impl<S: SuiSigner> PoolClient<S> {
             })
     }
 
-    async fn should_replenish_coin(&self, coin_balance: u64) -> bool {
+    fn should_replenish_coin(&self, coin_balance: u64) -> bool {
         coin_balance < self.config.gas_budget
     }
 
-    async fn replenish_coin(&self, depleted_coin_id: Address) -> ProviderResult<Coin> {
-        info!(
-            target: LOG_TARGET,
-            "Replenishing depleted coin: {depleted_coin_id}"
-        );
-        // This function must be fully guarded by a lock.
-        // TODO: Instead of using an async lock, use a task synchronized via channels.
-        let mut known = self.known_coin_addresses.lock().await;
+    fn replenish_coin(&self, depleted_coin_id: Address) {
+        let client = self.client.clone();
+        let known_coin_addresses = self.known_coin_addresses.clone();
+        let config = self.config.clone();
+        let provider_core = self.provider_core.clone();
+        let signer = self.signer.clone();
+        let owner = self.owner;
+        let pool = self.coin_pool.clone();
+        let is_failed = self.is_failed.clone();
 
-        let exclude_addresses: Vec<Address> = known
-            .iter()
-            .copied()
-            .filter(|&addr| addr != depleted_coin_id)
-            .collect();
-
-        let new_coins = create_coins_with_balance(
-            &self.client,
-            &self.provider_core,
-            self.config.initial_balance_per_coin,
-            1,
-            self.owner,
-            &self.signer,
-            Some(exclude_addresses),
-        )
-        .await?;
-
-        if new_coins.len() != 1 {
-            error!(
+        let task = async move {
+            info!(
                 target: LOG_TARGET,
-                "Expected 1 coin from replenishment, got {}",
-                new_coins.len()
+                "Replenishing depleted coin: {depleted_coin_id}"
             );
 
-            return Err(ProviderError::NoCoinsAvailable);
-        }
+            // This function must be fully guarded by a lock.
+            let mut known = known_coin_addresses.lock().await;
 
-        let new_coin = new_coins[0].clone();
+            let exclude_addresses: Vec<Address> = known
+                .iter()
+                .copied()
+                .filter(|&addr| addr != depleted_coin_id)
+                .collect();
 
-        info!(
-            target: LOG_TARGET,
-            "Created replacement coin: {} with balance: {}",
-            new_coin.reference.object_id(),
-            new_coin.balance
-        );
+            let new_coins = create_coins_with_balance(
+                &client,
+                &provider_core,
+                config.initial_balance_per_coin,
+                1,
+                owner,
+                &signer,
+                Some(exclude_addresses),
+            )
+            .await?;
 
-        known.insert(*new_coin.reference.object_id());
-        known.remove(&depleted_coin_id);
+            if new_coins.len() != 1 {
+                error!(
+                    target: LOG_TARGET,
+                    "Expected 1 coin from replenishment, got {}",
+                    new_coins.len()
+                );
 
-        Ok(new_coin)
+                return Err(ProviderError::NoCoinsAvailable);
+            }
+
+            let new_coin = new_coins[0].clone();
+
+            info!(
+                target: LOG_TARGET,
+                "Created replacement coin: {} with balance: {}",
+                new_coin.reference.object_id(),
+                new_coin.balance
+            );
+
+            known.insert(*new_coin.reference.object_id());
+            known.remove(&depleted_coin_id);
+
+            pool.try_add(new_coin).unwrap();
+
+            Ok(())
+        };
+
+        tokio::spawn(async move {
+            if let Err(e) = task.await {
+                is_failed.store(true, Ordering::Release);
+                error!(
+                    target: LOG_TARGET,
+                    "Error while replacing coin:{}", e
+                );
+            }
+        });
     }
 
-    async fn return_coin(&self, coin: Coin) -> ProviderResult<()> {
+    fn return_coin(&self, coin: Coin) {
         let current_balance = coin.balance;
 
-        let coin = if self.should_replenish_coin(current_balance).await {
+        if self.should_replenish_coin(current_balance) {
             let address = *coin.reference.object_id();
             debug!(
                 target: LOG_TARGET,
                 "Coin {address} needs replenishment (balance: {current_balance})"
             );
-            self.replenish_coin(address).await?
-        } else {
-            coin
-        };
+            self.replenish_coin(address);
+            return;
+        }
 
         self.coin_pool.try_add(coin).unwrap();
         trace!(
@@ -204,24 +226,6 @@ impl<S: SuiSigner> PoolClient<S> {
             "Pool after return: {} coins",
             self.coin_pool.status().size
         );
-
-        Ok(())
-    }
-
-    async fn release_coin(&self, coin: Coin) -> bool {
-        let id = *coin.reference.object_id();
-
-        match self.return_coin(coin).await {
-            Err(ProviderError::NoCoinsAvailable) => return false,
-            Err(e) => error!(
-                target: LOG_TARGET,
-                "Failed to return coin {id}: {e}",
-
-            ),
-            Ok(_) => {},
-        };
-
-        true
     }
 
     async fn fill_gas_and_execute_internal(
@@ -281,7 +285,7 @@ impl<S: SuiSigner> PoolClient<S> {
     }
 }
 
-impl<S: SuiSigner + Clone + Sync + Send> ParallelClient for PoolClient<S> {
+impl<S: SuiSigner + Clone + Sync + Send + 'static> ParallelClient for PoolClient<S> {
     /// Executes a transaction using a coin from the pool.
     ///
     /// Acquires a gas coin, executes the transaction, and returns the coin
@@ -328,14 +332,7 @@ impl<S: SuiSigner + Clone + Sync + Send> ParallelClient for PoolClient<S> {
                     error!(target: LOG_TARGET, "Failed to wait for transaction finality: {}", e);
 
                     let recovered_coin = get_gas_object_from_effects(coin, &effects);
-                    if !self.release_coin(recovered_coin).await {
-                        self.is_failed.store(true, Ordering::Release);
-
-                        return ClientResult::Unrecoverable(ProviderError::Custom(format!(
-                            "Failed to return coin after finality error: {}",
-                            e
-                        )));
-                    }
+                    self.return_coin(recovered_coin);
 
                     return ClientResult::Recoverable(e);
                 }
@@ -345,29 +342,14 @@ impl<S: SuiSigner + Clone + Sync + Send> ParallelClient for PoolClient<S> {
             },
             Err(e) => {
                 error!(target: LOG_TARGET, "Transaction execution failed: {}", e);
-
-                if let Err(replenish_err) = self.replenish_coin(*coin.reference.object_id()).await {
-                    error!(target: LOG_TARGET, "Critical: Failed to replenish coin: {}", replenish_err);
-                    self.is_failed.store(true, Ordering::Release);
-
-                    return ClientResult::Unrecoverable(ProviderError::Custom(format!(
-                        "Cannot recover from execution failure: replenishment failed with {}",
-                        replenish_err
-                    )));
-                }
+                self.replenish_coin(*coin.reference.object_id());
 
                 return ClientResult::Recoverable(e);
             },
         };
 
         let recovered_coin = get_gas_object_from_effects(coin, &effects);
-        if !self.release_coin(recovered_coin).await {
-            self.is_failed.store(true, Ordering::Release);
-
-            return ClientResult::Unrecoverable(ProviderError::Custom(
-                "Failed to return coin after successful execution".to_string(),
-            ));
-        }
+        self.return_coin(recovered_coin);
 
         ClientResult::Ok(effects)
     }

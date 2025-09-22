@@ -16,10 +16,10 @@ license     = "MIT"
 version     = "0.0.0"
 
 [workspace.dependencies]
-gas-provider-common   = { path = "crates/common" }
-gas-provider-core     = { path = "crates/gas-provider-core" }
-gas-provider-parallel = { path = "crates/gas-provider-parallel" }
-test-utils            = { path = "crates/test-utils" }
+gas-provider-common   = { version = "0.0.0", path = "crates/common" }
+gas-provider-core     = { version = "0.0.0", path = "crates/gas-provider-core" }
+gas-provider-parallel = { version = "0.0.0", path = "crates/gas-provider-parallel" }
+test-utils            = { version = "0.0.0", path = "crates/test-utils" }
 
 anyhow                  = { version = "1.0.100" }
 bcs                     = { version = "0.1.6" }
