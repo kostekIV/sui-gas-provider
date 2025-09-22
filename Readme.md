@@ -39,7 +39,7 @@ Transaction Flow:
 
 ```rust
 use std::sync::Arc;
-use gas_provider_parallel::{Config, SyncClient};
+use gas_provider_parallel::{Config, PoolClient};
 use sui_graphql_client::Client;
 
 let client = Arc::new(Client::new_localhost());
@@ -51,7 +51,7 @@ let config = Config {
     max_gas_price: 1500,            // Max gas price
 };
 
-let gas_provider = SyncClient::new(
+let gas_provider = PoolClient::new(
     client, 
     config, 
     signer, 
